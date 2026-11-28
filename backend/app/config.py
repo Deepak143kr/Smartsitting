@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from typing import List
+from typing import List, Optional
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     HOST: str = "127.0.0.1"
     PORT: int = 8000
     CORS_ORIGINS: List[str] = ["http://localhost:5173"]
+    APP_PASSWORD: Optional[str] = None
+    AUTH_COOKIE_SECURE: bool = False
 
     # Posture
     POSTURE_WARNING_DURATION_SEC: int = 10
@@ -61,6 +63,13 @@ class Settings(BaseSettings):
             except json.JSONDecodeError:
                 return [origin.strip() for origin in v.split(",")]
         return v
+
+    @field_validator("APP_PASSWORD")
+    @classmethod
+    def validate_app_password(cls, value):
+        if value and len(value) < 20:
+            raise ValueError("APP_PASSWORD must contain at least 20 characters.")
+        return value
 
 
 settings = Settings()

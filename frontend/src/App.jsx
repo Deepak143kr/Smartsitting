@@ -3,12 +3,21 @@ import { lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useMonitoring } from './hooks/useMonitoring.js'
 import Navbar from './components/Navbar.jsx'
+import PrivateAccess from './components/PrivateAccess.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Settings from './pages/Settings.jsx'
 
 const Analytics = lazy(() => import('./pages/Analytics.jsx'))
 
 export default function App() {
+  return (
+    <PrivateAccess>
+      <MonitoringApp />
+    </PrivateAccess>
+  )
+}
+
+function MonitoringApp() {
   const monitoring = useMonitoring()
   return (
     <div className="min-h-screen bg-gray-900 flex flex-col">

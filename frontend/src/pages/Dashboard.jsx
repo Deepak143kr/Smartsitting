@@ -79,7 +79,7 @@ export default function Dashboard({ monitoring }) {
         <div>
           <p className="text-sm font-medium uppercase tracking-wide text-indigo-300">Live monitor</p>
           <h1 className="mt-1 text-3xl font-semibold text-white">SmartSitting</h1>
-          <p className="mt-2 text-gray-400">Local, rule-based posture, eye behaviour and approximate distance monitoring.</p>
+          <p className="mt-2 text-gray-400">Rule-based posture, eye behaviour and approximate distance monitoring.</p>
         </div>
         <div className="flex items-center gap-3">
           <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-2 text-sm ${monitoring.isMonitoring ? 'border-green-700 bg-green-950 text-green-300' : 'border-gray-700 bg-gray-800 text-gray-400'}`}>
@@ -97,6 +97,11 @@ export default function Dashboard({ monitoring }) {
           )}
         </div>
       </header>
+
+      <div role="note" className="mb-5 rounded-xl border border-amber-800 bg-amber-950/40 p-4 text-sm text-amber-100">
+        Cloud privacy: when monitoring starts, camera frames are sent over HTTPS to this hosted server for live analysis.
+        Raw frames are not saved by the app, but derived metrics and session summaries are stored here.
+      </div>
 
       {(monitoring.error || pageError) && (
         <div role="alert" className="mb-5 rounded-xl border border-red-800 bg-red-950/60 p-4 text-red-200">

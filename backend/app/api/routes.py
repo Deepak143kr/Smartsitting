@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import hmac
 import json
 import logging
 import time
@@ -11,10 +12,14 @@ from typing import Optional
 
 import cv2
 import numpy as np
-from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import ACCESS_COOKIE_MAX_AGE, ACCESS_COOKIE_NAME, create_access_cookie, has_valid_access_cookie, require_auth
+from app.config import settings
 from app.database.database import AsyncSessionLocal, get_db
 from app.database.models import Alert, Calibration, DistanceMetric, EyeMetric, PostureMetric, Session, Settings
 from app.database.repositories import CalibrationRepository
@@ -23,11 +28,57 @@ from app.schemas.monitoring import CalibrationRequest, MonitoringStartRequest
 from app.services.monitoring_service import monitoring_service
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/api")
+auth_router = APIRouter(prefix="/api/auth")
+router = APIRouter(prefix="/api", dependencies=[Depends(require_auth)])
 websocket_router = APIRouter()
 METRIC_SAVE_INTERVAL_SECONDS = 30
 _last_metric_save: dict[int, float] = {}
 DEFAULT_PREFERENCES = SettingsRead().model_dump()
+
+
+class PasswordLogin(BaseModel):
+    password: str
+
+
+@auth_router.get("/status")
+async def auth_status(request: Request):
+    return {
+        "required": bool(settings.APP_PASSWORD),
+        "authenticated": has_valid_access_cookie(request.cookies.get(ACCESS_COOKIE_NAME)),
+    }
+
+
+@auth_router.post("/login")
+async def auth_login(payload: PasswordLogin):
+    password = settings.APP_PASSWORD
+    if password and not hmac.compare_digest(payload.password, password):
+        raise HTTPException(status_code=401, detail="Incorrect password.")
+
+    response = JSONResponse({"authenticated": True})
+    if password:
+        response.set_cookie(
+            key=ACCESS_COOKIE_NAME,
+            value=create_access_cookie(password),
+            max_age=ACCESS_COOKIE_MAX_AGE,
+            httponly=True,
+            secure=settings.AUTH_COOKIE_SECURE,
+            samesite="strict",
+            path="/",
+        )
+    return response
+
+
+@auth_router.post("/logout")
+async def auth_logout():
+    response = JSONResponse({"authenticated": False})
+    response.delete_cookie(
+        key=ACCESS_COOKIE_NAME,
+        httponly=True,
+        secure=settings.AUTH_COOKIE_SECURE,
+        samesite="strict",
+        path="/",
+    )
+    return response
 
 
 async def _settings(db: AsyncSession) -> dict:
@@ -340,6 +391,9 @@ async def _persist_calibration(calibration: dict) -> None:
 
 @websocket_router.websocket("/ws/monitoring")
 async def monitoring_websocket(websocket: WebSocket):
+    if not has_valid_access_cookie(websocket.cookies.get(ACCESS_COOKIE_NAME)):
+        await websocket.close(code=1008, reason="Enter the site password to continue.")
+        return
     await websocket.accept()
     if not monitoring_service.is_running:
         await websocket.send_json({"type": "error", "message": "Start monitoring before connecting the camera."})

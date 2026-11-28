@@ -4,7 +4,10 @@ import cv2
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
+from app import main as main_module
+from app.config import settings as app_settings
 from app.main import app
 from app.services.monitoring_service import monitoring_service
 
@@ -58,6 +61,39 @@ def test_builtin_camera_distance_calibration_can_start(client):
     assert response.json()["kind"] == "distance"
     assert response.json()["camera_id"] == "builtin-camera"
     assert client.post("/api/monitoring/stop").status_code == 200
+
+
+def test_private_password_protects_api_and_websocket(client, monkeypatch):
+    monkeypatch.setattr(app_settings, "APP_PASSWORD", "test-private-password")
+
+    assert client.get("/api/auth/status").json() == {
+        "required": True,
+        "authenticated": False,
+    }
+    assert client.get("/api/settings").status_code == 401
+
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/ws/monitoring"):
+            pass
+
+    assert client.post("/api/auth/login", json={"password": "wrong"}).status_code == 401
+    login = client.post("/api/auth/login", json={"password": "test-private-password"})
+    assert login.status_code == 200
+    assert login.cookies.get("smartsitting_access")
+    assert client.get("/api/settings").status_code == 200
+
+    assert client.post("/api/auth/logout").status_code == 200
+    assert client.get("/api/settings").status_code == 401
+
+
+def test_frontend_routes_serve_the_spa_index(client, monkeypatch, tmp_path):
+    index = tmp_path / "index.html"
+    index.write_text("<html>SmartSitting</html>", encoding="utf-8")
+    monkeypatch.setattr(main_module, "FRONTEND_INDEX", index)
+
+    assert client.get("/").text == "<html>SmartSitting</html>"
+    assert client.get("/analytics").text == "<html>SmartSitting</html>"
+    assert client.get("/api/not-a-route").status_code == 404
 
 
 def test_official_mediapipe_tasks_websocket_pipeline(client):
