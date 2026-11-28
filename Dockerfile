@@ -17,10 +17,12 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY backend/requirements.txt ./requirements.txt
-RUN python -m pip install --no-cache-dir -r requirements.txt
-COPY backend/app ./app
-COPY backend/models ./models
+COPY backend/requirements.txt ./backend/requirements.txt
+RUN python -m pip install --no-cache-dir -r backend/requirements.txt
+COPY backend/app ./backend/app
+COPY backend/models ./backend/models
 COPY --from=frontend-build /workspace/frontend/dist ./frontend/dist
+
+WORKDIR /app/backend
 
 CMD ["sh", "-c", "if [ -z \"$APP_PASSWORD\" ]; then echo 'APP_PASSWORD must be set before starting the private deployment.' >&2; exit 1; fi; exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8000}\""]
