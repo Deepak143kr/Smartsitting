@@ -14,11 +14,11 @@ import cv2
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import ACCESS_COOKIE_MAX_AGE, ACCESS_COOKIE_NAME, create_access_cookie, has_valid_access_cookie, require_auth
+from app.auth import ACCESS_COOKIE_MAX_AGE, ACCESS_COOKIE_NAME, configured_secret, create_access_cookie, has_valid_access_cookie, require_auth
 from app.config import settings
 from app.database.database import AsyncSessionLocal, get_db
 from app.database.models import Alert, Calibration, DistanceMetric, EyeMetric, PostureMetric, Session, Settings
@@ -36,23 +36,26 @@ _last_metric_save: dict[int, float] = {}
 DEFAULT_PREFERENCES = SettingsRead().model_dump()
 
 
-class PasswordLogin(BaseModel):
-    password: str
+class LoginRequest(BaseModel):
+    pin: Optional[str] = Field(default=None, pattern=r"^[0-9]{8,12}$")
+    password: Optional[str] = None
 
 
 @auth_router.get("/status")
 async def auth_status(request: Request):
     return {
-        "required": bool(settings.APP_PASSWORD),
+        "required": bool(configured_secret()),
         "authenticated": has_valid_access_cookie(request.cookies.get(ACCESS_COOKIE_NAME)),
+        "credential_type": "pin" if settings.APP_PIN else "password",
     }
 
 
 @auth_router.post("/login")
-async def auth_login(payload: PasswordLogin):
-    password = settings.APP_PASSWORD
-    if password and not hmac.compare_digest(payload.password, password):
-        raise HTTPException(status_code=401, detail="Incorrect password.")
+async def auth_login(payload: LoginRequest):
+    password = configured_secret()
+    supplied_credential = payload.pin if settings.APP_PIN else payload.password
+    if password and (supplied_credential is None or not hmac.compare_digest(supplied_credential, password)):
+        raise HTTPException(status_code=401, detail="Incorrect PIN or password.")
 
     response = JSONResponse({"authenticated": True})
     if password:

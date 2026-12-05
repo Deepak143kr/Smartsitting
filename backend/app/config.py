@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     HOST: str = "127.0.0.1"
     PORT: int = 8000
     CORS_ORIGINS: List[str] = ["http://localhost:5173"]
+    APP_PIN: Optional[str] = None
     APP_PASSWORD: Optional[str] = None
     AUTH_COOKIE_SECURE: bool = False
 
@@ -64,9 +65,16 @@ class Settings(BaseSettings):
                 return [origin.strip() for origin in v.split(",")]
         return v
 
+    @field_validator("APP_PIN")
+    @classmethod
+    def validate_app_pin(cls, value):
+        if value and (not value.isascii() or not value.isdecimal() or not 8 <= len(value) <= 12):
+            raise ValueError("APP_PIN must contain 8 to 12 digits.")
+        return value
+
     @field_validator("APP_PASSWORD")
     @classmethod
-    def validate_app_password(cls, value):
+    def validate_legacy_app_password(cls, value):
         if value and len(value) < 20:
             raise ValueError("APP_PASSWORD must contain at least 20 characters.")
         return value

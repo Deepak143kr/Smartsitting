@@ -4,10 +4,11 @@ import cv2
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from starlette.websockets import WebSocketDisconnect
 
 from app import main as main_module
-from app.config import settings as app_settings
+from app.config import Settings, settings as app_settings
 from app.main import app
 from app.services.monitoring_service import monitoring_service
 
@@ -63,12 +64,14 @@ def test_builtin_camera_distance_calibration_can_start(client):
     assert client.post("/api/monitoring/stop").status_code == 200
 
 
-def test_private_password_protects_api_and_websocket(client, monkeypatch):
-    monkeypatch.setattr(app_settings, "APP_PASSWORD", "test-private-password")
+def test_private_pin_protects_api_and_websocket(client, monkeypatch):
+    monkeypatch.setattr(app_settings, "APP_PIN", "12345678")
+    monkeypatch.setattr(app_settings, "APP_PASSWORD", None)
 
     assert client.get("/api/auth/status").json() == {
         "required": True,
         "authenticated": False,
+        "credential_type": "pin",
     }
     assert client.get("/api/settings").status_code == 401
 
@@ -76,14 +79,31 @@ def test_private_password_protects_api_and_websocket(client, monkeypatch):
         with client.websocket_connect("/ws/monitoring"):
             pass
 
-    assert client.post("/api/auth/login", json={"password": "wrong"}).status_code == 401
-    login = client.post("/api/auth/login", json={"password": "test-private-password"})
+    assert client.post("/api/auth/login", json={"pin": "87654321"}).status_code == 401
+    assert client.post("/api/auth/login", json={"pin": "1234abcd"}).status_code == 422
+    login = client.post("/api/auth/login", json={"pin": "12345678"})
     assert login.status_code == 200
     assert login.cookies.get("smartsitting_access")
     assert client.get("/api/settings").status_code == 200
 
     assert client.post("/api/auth/logout").status_code == 200
     assert client.get("/api/settings").status_code == 401
+
+
+def test_legacy_password_login_remains_supported(client, monkeypatch):
+    monkeypatch.setattr(app_settings, "APP_PIN", None)
+    monkeypatch.setattr(app_settings, "APP_PASSWORD", "a-legacy-password-that-is-long-enough")
+
+    assert client.get("/api/auth/status").json()["credential_type"] == "password"
+    login = client.post("/api/auth/login", json={"password": "a-legacy-password-that-is-long-enough"})
+    assert login.status_code == 200
+    assert client.get("/api/settings").status_code == 200
+
+
+@pytest.mark.parametrize("pin", ["1234567", "1234567890123", "abcdefgh", "１２３４５６７８"])
+def test_app_pin_must_be_eight_to_twelve_ascii_digits(pin):
+    with pytest.raises(ValidationError):
+        Settings(APP_PIN=pin)
 
 
 def test_frontend_routes_serve_the_spa_index(client, monkeypatch, tmp_path):

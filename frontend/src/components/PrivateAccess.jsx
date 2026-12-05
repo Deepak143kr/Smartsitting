@@ -8,7 +8,8 @@ async function readResponse(response) {
 
 export default function PrivateAccess({ children }) {
   const [status, setStatus] = useState('checking')
-  const [password, setPassword] = useState('')
+  const [inputMode, setInputMode] = useState('pin')
+  const [credential, setCredential] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -17,6 +18,7 @@ export default function PrivateAccess({ children }) {
     setError('')
     try {
       const result = await readResponse(await fetch('/api/auth/status', { credentials: 'same-origin' }))
+      setInputMode(result.credential_type || 'pin')
       setStatus(result.authenticated ? 'authenticated' : 'locked')
     } catch (failure) {
       setError(failure.message)
@@ -37,7 +39,7 @@ export default function PrivateAccess({ children }) {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify(inputMode === 'pin' ? { pin: credential } : { password: credential }),
       }))
       if (result.authenticated) setStatus('authenticated')
     } catch (failure) {
@@ -62,7 +64,7 @@ export default function PrivateAccess({ children }) {
         method: 'POST',
         credentials: 'same-origin',
       }))
-      setPassword('')
+      setCredential('')
       setStatus('locked')
     } catch (failure) {
       setError(failure.message)
@@ -92,7 +94,9 @@ export default function PrivateAccess({ children }) {
       <section className="w-full max-w-sm rounded-2xl border border-gray-700 bg-gray-800 p-6 shadow-xl">
         <h1 className="text-2xl font-semibold">Private SmartSitting</h1>
         <p className="mt-2 text-sm text-gray-400">
-          Enter the site password to open your private monitor.
+          {inputMode === 'pin'
+            ? 'Enter your numeric PIN to open your private monitor.'
+            : 'Enter your site password to open your private monitor.'}
         </p>
         {error && <p role="alert" className="mt-4 rounded-lg bg-red-950 p-3 text-sm text-red-200">{error}</p>}
         {status === 'checking' || status === 'unavailable' ? (
@@ -101,14 +105,22 @@ export default function PrivateAccess({ children }) {
           </button>
         ) : (
           <form className="mt-5 space-y-4" onSubmit={login}>
-            <label className="label" htmlFor="site-password">Site password</label>
+            <label className="label" htmlFor="site-pin">
+              {inputMode === 'pin' ? 'Site PIN (8–12 digits)' : 'Site password'}
+            </label>
             <input
-              id="site-password"
+              id="site-pin"
               type="password"
-              autoComplete="current-password"
+              inputMode={inputMode === 'pin' ? 'numeric' : undefined}
+              pattern={inputMode === 'pin' ? '[0-9]{8,12}' : undefined}
+              minLength={inputMode === 'pin' ? 8 : undefined}
+              maxLength={inputMode === 'pin' ? 12 : undefined}
+              autoComplete={inputMode === 'pin' ? 'off' : 'current-password'}
               required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              value={credential}
+              onChange={(event) => setCredential(
+                inputMode === 'pin' ? event.target.value.replace(/[^0-9]/g, '') : event.target.value,
+              )}
               className="input-field"
             />
             <button type="submit" className="btn-primary w-full" disabled={busy}>

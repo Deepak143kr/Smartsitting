@@ -42,21 +42,14 @@ Open the localhost URL printed by Vite (normally `http://localhost:5173`). Keep 
 
 ## Deploy a private website on Render
 
-The root `Dockerfile` builds the React site and serves it from FastAPI, keeping the site, REST API, and camera WebSocket on one HTTPS origin. The deployment requires a shared site password and refuses to start without `APP_PASSWORD`.
+The root `Dockerfile` builds the React site and serves it from FastAPI, keeping the site, REST API, and camera WebSocket on one HTTPS origin.
 
-1. Push the project to GitHub, then in Render choose **New → Web Service** and connect the `Smartsitting` repository. Leave the root directory as `.`, select Docker, and choose a plan with enough memory for MediaPipe (2 GB or more is recommended).
-2. Add a persistent disk mounted at `/var/data`. SQLite session history is lost when the service is replaced unless the database is on persistent storage.
-3. Add these environment variables in Render:
+1. Push the project to GitHub, then in Render choose **New → Web Service** and connect the `Smartsitting` repository. Leave the root directory as `.`, select Docker, and choose your plan.
+2. In Render's **Environment** settings, add `APP_PIN` with an 8–12 digit numeric PIN. Use 10–12 digits for a publicly reachable URL; no letters or symbols are required. The Docker image enables secure cookies automatically.
+3. Keep `DATABASE_URL` unset to use the default SQLite database. Render Free has no persistent disk, so session history and settings may be lost when the service sleeps, restarts, or redeploys.
+4. Set the health check path to `/health`, deploy, and open the `onrender.com` URL. Sign in with the PIN, allow camera access, and complete calibration.
 
-   | Key | Value |
-   | --- | --- |
-   | `APP_PASSWORD` | At least 20 characters; generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
-   | `DATABASE_URL` | `sqlite+aiosqlite:////var/data/SmartSitting.db` |
-
-   `AUTH_COOKIE_SECURE` is enabled in the Docker image. Keep the password in Render's environment settings; do not commit it to GitHub.
-4. Set the health check path to `/health`, deploy, and open the `onrender.com` URL. Sign in with the password, allow camera permission, and complete calibration.
-
-The password protects the API and camera WebSocket as well as the UI. It is a single shared account, not multi-user authentication; only give it to trusted users. Monitoring sends camera frames over HTTPS to the Render backend for live analysis. The app does not save raw frames, but it does save derived metrics and session summaries on the persistent disk. Use the in-app notice to inform anyone whose camera is monitored.
+If Render currently has `APP_PASSWORD` set, remove it when switching to the PIN; `APP_PIN` takes precedence if both are set. The PIN protects the API and camera WebSocket as well as the UI. It is one shared account, not separate user accounts, and login attempts are not currently rate-limited; share it only with trusted users. Render Free's 512 MB RAM / 0.1 CPU may make MediaPipe analysis very slow. Monitoring sends camera frames over HTTPS to the hosted service; raw frames are not saved, but derived metrics and session summaries are stored in the local database. Use the in-app notice to inform anyone whose camera is monitored.
 
 ## First use
 

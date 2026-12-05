@@ -12,6 +12,10 @@ ACCESS_COOKIE_NAME = "smartsitting_access"
 ACCESS_COOKIE_MAX_AGE = 12 * 60 * 60
 
 
+def configured_secret() -> str | None:
+    return settings.APP_PIN or settings.APP_PASSWORD
+
+
 def _signature(timestamp: str, password: str) -> str:
     payload = f"SmartSitting:{timestamp}".encode()
     return hmac.new(password.encode(), payload, hashlib.sha256).hexdigest()
@@ -23,7 +27,7 @@ def create_access_cookie(password: str) -> str:
 
 
 def has_valid_access_cookie(cookie: str | None) -> bool:
-    password = settings.APP_PASSWORD
+    password = configured_secret()
     if not password:
         return True
     if not cookie:

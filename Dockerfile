@@ -25,4 +25,4 @@ COPY --from=frontend-build /workspace/frontend/dist ./frontend/dist
 
 WORKDIR /app/backend
 
-CMD ["sh", "-c", "if [ -z \"$APP_PASSWORD\" ]; then echo 'APP_PASSWORD must be set before starting the private deployment.' >&2; exit 1; fi; exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8000}\""]
+CMD ["sh", "-c", "if [ -z \"${APP_PIN:-${APP_PASSWORD:-}}\" ]; then echo 'APP_PIN must be set before starting the private deployment.' >&2; exit 1; fi; exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8000}\""]
